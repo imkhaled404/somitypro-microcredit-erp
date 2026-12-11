@@ -106,8 +106,11 @@ export default function PublicWebsite({ cms, notices, liveStats }: PublicWebsite
             >
               <Phone size={15} /> {b.whatsapp}
             </a>
-            <Link href="/login" className="btn btn-blue btn-sm">
-              <LogIn size={15} /> {lang === 'bn' ? 'লগইন / অ্যাডমিন' : 'Login / Admin'}
+            <Link href="/login" className="btn btn-outline btn-sm">
+              <LogIn size={15} /> {lang === 'bn' ? 'লগইন' : 'Login'}
+            </Link>
+            <Link href="/register" className="btn btn-blue btn-sm">
+              {lang === 'bn' ? 'রেজিস্ট্রেশন' : 'Register'}
             </Link>
           </div>
         </div>

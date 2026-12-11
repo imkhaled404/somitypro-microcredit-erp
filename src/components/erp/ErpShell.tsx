@@ -8,7 +8,7 @@ import {
   Printer, CheckCircle2, AlertCircle, LayoutDashboard, MapPin, Users, PiggyBank,
   HandCoins, Layers, Landmark, PieChart, TrendingUp, ShieldCheck, Receipt,
   Building2, Repeat, BarChart3, UserCheck, Package, Megaphone, Settings,
-  CreditCard, LifeBuoy, ExternalLink,
+  CreditCard, LifeBuoy, ExternalLink, Crown, Lock,
 } from 'lucide-react';
 import { ERP_MENUS, MainMenuGroup } from '@/lib/menuRegistry';
 import { BootstrapData, ReceiptData } from './ErpTypes';
@@ -18,11 +18,13 @@ import SavingsLoansModule from './SavingsLoansModule';
 import DepositsCapitalModule from './DepositsCapitalModule';
 import FinanceReportsAdminModule from './FinanceReportsAdminModule';
 import CmsManager from './CmsManager';
+import SuperAdminManager from './SuperAdminManager';
 import { formatDateBn, formatMoney, formatNumber } from '@/lib/format';
 
 function MenuIcon({ name, size = 17 }: { name: string; size?: number }) {
   switch (name) {
     case 'LayoutDashboard': return <LayoutDashboard size={size} />;
+    case 'Crown': return <Crown size={size} />;
     case 'Globe': return <Globe size={size} />;
     case 'MapPin': return <MapPin size={size} />;
     case 'Users': return <Users size={size} />;
@@ -48,7 +50,32 @@ function MenuIcon({ name, size = 17 }: { name: string; size?: number }) {
   }
 }
 
-export default function ErpShell({ initialRoute }: { initialRoute: string }) {
+function getModuleKeyForRoute(r: string): string {
+  if (r === 'dashboard' || r === 'billing' || r === 'support') return 'dashboard';
+  if (r === 'superadmin') return 'superadmin';
+  if (r === 'cms') return 'cms';
+  if (r.startsWith('branches') || r.startsWith('centers')) return 'centers';
+  if (r.startsWith('members')) return 'members';
+  if (r.startsWith('savings')) return 'savings';
+  if (r.startsWith('loans') || r.startsWith('collections')) return 'loans';
+  if (r.startsWith('dps')) return 'dps';
+  if (r.startsWith('fdr')) return 'fdr';
+  if (r.startsWith('shares')) return 'shares';
+  if (r.startsWith('investments')) return 'investments';
+  if (r.startsWith('insurance')) return 'insurance';
+  if (r.startsWith('expenses')) return 'expenses';
+  if (r.startsWith('bank')) return 'bank';
+  if (r.startsWith('external_loans')) return 'external_loans';
+  if (r.startsWith('reports')) return 'reports';
+  if (r.startsWith('staff')) return 'staff';
+  if (r.startsWith('sms')) return 'sms';
+  if (r.startsWith('store')) return 'store';
+  if (r.startsWith('office')) return 'office';
+  if (r.startsWith('settings')) return 'settings';
+  return 'dashboard';
+}
+
+export default function ErpShell({ initialRoute, tenantSlug }: { initialRoute: string; tenantSlug?: string }) {
   const router = useRouter();
   const [route, setRoute] = useState(initialRoute || 'dashboard');
   const [bootstrap, setBootstrap] = useState<BootstrapData | null>(null);
@@ -91,10 +118,23 @@ export default function ErpShell({ initialRoute }: { initialRoute: string }) {
     setRoute(initialRoute || 'dashboard');
   }, [initialRoute]);
 
+  function canAccess(modKey: string): boolean {
+    if (!bootstrap) return false;
+    const u = bootstrap.user;
+    if (modKey === 'superadmin') return Boolean(u.is_platform_admin);
+    if (u.is_platform_admin || u.role === 'super_admin') {
+      if (modKey === 'cms' && !u.is_platform_admin && u.permissions && u.permissions.cms === false) return false;
+      return true;
+    }
+    if (modKey === 'dashboard' || modKey === 'billing' || modKey === 'support') return true;
+    return Boolean(u.permissions?.[modKey]);
+  }
+
   function navigateTo(nextRoute: string) {
     setRoute(nextRoute);
     setMobileMenuOpen(false);
-    window.history.pushState(null, '', `/app/${nextRoute}`);
+    const activeSlug = bootstrap?.tenant?.slug || tenantSlug || 'shapla';
+    window.history.pushState(null, '', `/app/${activeSlug}/${nextRoute}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -110,12 +150,17 @@ export default function ErpShell({ initialRoute }: { initialRoute: string }) {
   if (loading || !bootstrap) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f2f8f5', color: '#064e3b', fontWeight: 700 }}>
-        শাপলা সমবায় সমিতি লিঃ — কোর ব্যাংকিং ড্যাশবোর্ড লোড হচ্ছে...
+        কোর ব্যাংকিং ড্যাশবোর্ড লোড হচ্ছে...
       </div>
     );
   }
 
   const s = bootstrap.settings;
+  const visibleMenus = ERP_MENUS.filter((g) => {
+    if (g.platformOnly && !bootstrap.user.is_platform_admin) return false;
+    return canAccess(g.id);
+  });
+
   const sharedProps = {
     route,
     lang,
@@ -127,7 +172,33 @@ export default function ErpShell({ initialRoute }: { initialRoute: string }) {
   };
 
   function renderMainContent() {
+    const activeModKey = getModuleKeyForRoute(route);
+    if (!canAccess(activeModKey)) {
+      return (
+        <div className="erp-card" style={{ textAlign: 'center', padding: 48 }}>
+          <Lock size={42} color="#dc2626" style={{ margin: '0 auto 12px' }} />
+          <h3 style={{ fontWeight: 800, color: '#991b1b', marginBottom: 8 }}>অনুমতি সীমাবদ্ধ (Access Restricted)</h3>
+          <p style={{ color: '#475569', marginBottom: 16 }}>
+            আপনার বর্তমান ভূমিকা (<strong>{bootstrap?.user.designation}</strong>) দিয়ে এই মডিউলে প্রবেশের অনুমতি নেই।
+          </p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => navigateTo('dashboard')}>
+            ড্যাশবোর্ডে ফিরে যান
+          </button>
+        </div>
+      );
+    }
+
     if (route === 'dashboard') return <DashboardModule {...sharedProps} />;
+    if (route === 'superadmin') {
+      return (
+        <SuperAdminManager
+          lang={lang}
+          currentTenantId={bootstrap!.tenant.id}
+          onNotify={notify}
+          onNavigate={navigateTo}
+        />
+      );
+    }
     if (route === 'cms') return <CmsManager onNotify={notify} />;
     if (route.startsWith('branches') || route.startsWith('centers') || route.startsWith('members')) {
       return <BranchesCentersMembersModule {...sharedProps} />;
@@ -160,7 +231,7 @@ export default function ErpShell({ initialRoute }: { initialRoute: string }) {
               </div>
               <div>
                 <div style={{ fontWeight: 800, fontSize: '0.96rem', color: '#fff', lineHeight: 1.2 }}>{s.orgNameBn}</div>
-                <div style={{ fontSize: '0.72rem', color: '#a7f3d0' }}>{s.subtitleBn || 'ডিজিটাল কোর ব্যাংকিং সিস্টেম'}</div>
+                <div style={{ fontSize: '0.72rem', color: '#a7f3d0' }}>/app/{bootstrap.tenant.slug} · {bootstrap.tenant.plan_name}</div>
               </div>
             </div>
             <button type="button" className="btn btn-sm" style={{ background: 'rgba(255,255,255,0.1)', color: '#fff', display: mobileMenuOpen ? 'inline-flex' : 'none' }} onClick={() => setMobileMenuOpen(false)}>
@@ -172,11 +243,11 @@ export default function ErpShell({ initialRoute }: { initialRoute: string }) {
 
         <div className="erp-side-ribbon">
           <span>{lang === 'bn' ? 'প্রধান মেনু তালিকা' : 'MAIN NAVIGATION'}</span>
-          <span style={{ color: '#fbbf24' }}>v3.5 Pro</span>
+          <span style={{ color: '#fbbf24' }}>v4.0 SaaS</span>
         </div>
 
         <div className="erp-side-scroll">
-          {ERP_MENUS.map((group: MainMenuGroup) => {
+          {visibleMenus.map((group: MainMenuGroup) => {
             const isStandalone = !group.submenus || group.submenus.length === 0;
             const isGroupActive = isStandalone
               ? route === group.route
@@ -236,7 +307,6 @@ export default function ErpShell({ initialRoute }: { initialRoute: string }) {
 
       {/* MAIN AREA */}
       <div className={`erp-main-wrap ${sidebarCollapsed ? 'expanded' : ''}`}>
-        {/* FROSTED TOPBAR */}
         <header className="erp-topbar">
           <div className="erp-topbar-group">
             <button
@@ -265,6 +335,11 @@ export default function ErpShell({ initialRoute }: { initialRoute: string }) {
             >
               ● {s.transactionsEnabled ? 'লেনদেন চালু' : 'লেনদেন বন্ধ'}
             </button>
+            {bootstrap.user.is_platform_admin && (
+              <button type="button" className="erp-pill" style={{ background: '#fef3c7', borderColor: '#fcd34d', color: '#92400e' }} onClick={() => navigateTo('superadmin')}>
+                <Crown size={14} /> সমিতি সুইচ ({bootstrap.tenant.slug})
+              </button>
+            )}
           </div>
 
           <div className="erp-topbar-group">
@@ -298,7 +373,6 @@ export default function ErpShell({ initialRoute }: { initialRoute: string }) {
           </div>
         </header>
 
-        {/* ACTIVE MODULE VIEW */}
         <main className="erp-content">{renderMainContent()}</main>
       </div>
 
@@ -326,7 +400,7 @@ export default function ErpShell({ initialRoute }: { initialRoute: string }) {
                 {receipt.note && <div style={{ fontSize: '0.78rem', color: '#475569' }}>মন্তব্য: {receipt.note}</div>}
               </div>
               <div style={{ textAlign: 'center', marginTop: 14, fontSize: '0.74rem', color: '#64748b', borderTop: '1px dashed #cbd5e1', paddingTop: 8 }}>
-                আদায়কারী: {bootstrap.user.full_name} · ডিজিটাল রসিদ (স্বাক্ষর নিষ্প্রয়োজন)
+                আদায়কারী: {bootstrap.user.full_name} · ডিজিটাল রসিদ
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 14 }} className="no-print">
@@ -341,7 +415,6 @@ export default function ErpShell({ initialRoute }: { initialRoute: string }) {
         </div>
       )}
 
-      {/* TOAST */}
       {toast && (
         <div className={`erp-toast ${toast.isError ? 'error' : ''}`}>
           {toast.isError ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}

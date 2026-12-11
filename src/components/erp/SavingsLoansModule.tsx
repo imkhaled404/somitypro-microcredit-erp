@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   PiggyBank, HandCoins, Printer, Download, Calculator, CheckCircle2, XCircle,
-  AlertTriangle, RefreshCw, FileSpreadsheet, Zap,
+  AlertTriangle, RefreshCw, FileSpreadsheet, Zap, Calendar, ArrowRightLeft,
 } from 'lucide-react';
 import { ModuleSharedProps, runErpAction } from './ErpTypes';
 import { exportToExcelCSV, formatDateBn, formatMoney, formatNumber } from '@/lib/format';
@@ -17,6 +17,8 @@ export default function SavingsLoansModule(props: ModuleSharedProps) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [savTxs, setSavTxs] = useState<any[]>([]);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [savSchemes, setSavSchemes] = useState<any[]>([]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [loans, setLoans] = useState<any[]>([]);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [repayments, setRepayments] = useState<any[]>([]);
@@ -24,15 +26,11 @@ export default function SavingsLoansModule(props: ModuleSharedProps) {
   const [loanTypes, setLoanTypes] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
-  // Savings collection / withdraw form
-  const [savForm, setSavForm] = useState({
-    tx_date: new Date().toISOString().slice(0, 10),
-    member_id: '',
-    amount: '',
-    payment_method: 'Cash',
-    note: '',
-    send_sms: true,
-  });
+  // Savings forms
+  const [savForm, setSavForm] = useState({ tx_date: new Date().toISOString().slice(0, 10), member_id: '', amount: '', payment_method: 'Cash', note: '', send_sms: true });
+  const [savSchemeForm, setSavSchemeForm] = useState({ name_bn: '', frequency: 'monthly', min_deposit: '500', profit_rate: '7' });
+  const [savTrfForm, setSavTrfForm] = useState({ from_member_id: '', to_member_id: '', amount: '' });
+  const [closeMemberId, setCloseMemberId] = useState('');
   const [calcAmt, setCalcAmt] = useState('100000');
   const [calcRate, setCalcRate] = useState('8');
   const [profitRate, setProfitRate] = useState('6');
@@ -52,6 +50,8 @@ export default function SavingsLoansModule(props: ModuleSharedProps) {
     guarantor_mobile: '',
     guarantor_father: '',
     guarantor_nid: '',
+    guarantor_photo_url: '',
+    guarantor_nid_photo_url: '',
     stamp_100: '1',
     stamp_50: '1',
     stamp_20: '0',
@@ -59,13 +59,15 @@ export default function SavingsLoansModule(props: ModuleSharedProps) {
     direct_disburse: true,
   });
 
-  // Smart Loan Collection
+  // Smart Loan Collection & Schedule Modal
   const [selectedLoanId, setSelectedLoanId] = useState('');
   const [colAmt, setColAmt] = useState('');
   const [colLateFee, setColLateFee] = useState('0');
   const [colSavingsAmt, setColSavingsAmt] = useState('0');
   const [colMethod, setColMethod] = useState('Cash');
   const [colNote, setColNote] = useState('');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [scheduleLoan, setScheduleLoan] = useState<any | null>(null);
 
   // Loan Type form
   const [ltForm, setLtForm] = useState({ name_bn: '', interest_rate: '12', default_installments: '12', frequency: 'monthly', late_fee_rate: '2', max_amount: '300000' });
@@ -89,6 +91,7 @@ export default function SavingsLoansModule(props: ModuleSharedProps) {
       const lJson = await lRes.json();
       setMembers(sJson.members || []);
       setSavTxs(sJson.transactions || []);
+      setSavSchemes(sJson.schemes || []);
       setLoans(lJson.loans || []);
       setRepayments(lJson.repayments || []);
       setLoanTypes(lJson.types || []);
@@ -107,6 +110,128 @@ export default function SavingsLoansModule(props: ModuleSharedProps) {
 
   // ================= SAVINGS SECTION =================
   if (isSavings) {
+    if (route === 'savings/schemes') {
+      return (
+        <div>
+          <div className="erp-card">
+            <div className="erp-card-head"><div className="erp-card-title"><PiggyBank size={18} /> নতুন সঞ্চয় স্কিম তৈরি</div></div>
+            <form
+              className="erp-form-grid-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await runErpAction('create_savings_scheme', savSchemeForm);
+                  onNotify('নতুন সঞ্চয় স্কিম তৈরি হয়েছে!');
+                  setSavSchemeForm({ name_bn: '', frequency: 'monthly', min_deposit: '500', profit_rate: '7' });
+                  await loadData();
+                  await onRefreshBootstrap();
+                } catch (err) {
+                  onNotify((err as Error).message, true);
+                }
+              }}
+            >
+              <div className="erp-field"><label>স্কিমের নাম*</label><input className="input" required value={savSchemeForm.name_bn} onChange={(e) => setSavSchemeForm({ ...savSchemeForm, name_bn: e.target.value })} placeholder="যেমন: দৈনিক ক্ষুদ্র সঞ্চয়" /></div>
+              <div className="erp-field">
+                <label>জমার ধরন</label>
+                <select className="select" value={savSchemeForm.frequency} onChange={(e) => setSavSchemeForm({ ...savSchemeForm, frequency: e.target.value })}>
+                  <option value="daily">দৈনিক</option>
+                  <option value="weekly">সাপ্তাহিক</option>
+                  <option value="monthly">মাসিক</option>
+                </select>
+              </div>
+              <div className="erp-field"><label>সর্বনিম্ন জমা (টাকা)</label><input type="number" className="input" value={savSchemeForm.min_deposit} onChange={(e) => setSavSchemeForm({ ...savSchemeForm, min_deposit: e.target.value })} /></div>
+              <div className="erp-field"><label>বার্ষিক লভ্যাংশ (%)</label><input type="number" step="0.5" className="input" value={savSchemeForm.profit_rate} onChange={(e) => setSavSchemeForm({ ...savSchemeForm, profit_rate: e.target.value })} /></div>
+              <div className="erp-field" style={{ display: 'flex', alignItems: 'flex-end' }}><button type="submit" className="btn btn-primary" style={{ width: '100%' }}>স্কিম সংরক্ষণ</button></div>
+            </form>
+          </div>
+          <div className="erp-card">
+            <div className="erp-card-head"><div className="erp-card-title">সকল সঞ্চয় স্কিম ({savSchemes.length})</div></div>
+            <div className="erp-table-wrap">
+              <table className="erp-table">
+                <thead><tr><th>স্কিমের নাম</th><th>জমার ধরন</th><th>সর্বনিম্ন জমা</th><th>লভ্যাংশ হার</th><th>অবস্থা</th></tr></thead>
+                <tbody>
+                  {savSchemes.map((sc) => (
+                    <tr key={sc.id}><td><strong>{sc.name_bn}</strong></td><td><span className="badge badge-blue">{sc.frequency}</span></td><td>{formatMoney(sc.min_deposit, lang)}</td><td>{sc.profit_rate}%</td><td><span className="badge badge-green">সক্রিয়</span></td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (route === 'savings/transfer') {
+      return (
+        <div className="pub-grid-2">
+          <div className="erp-card">
+            <div className="erp-card-head"><div className="erp-card-title"><ArrowRightLeft size={18} /> সঞ্চয় ট্রান্সফার (সদস্য → সদস্য)</div></div>
+            <form
+              style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  const res = await runErpAction('savings_transfer', savTrfForm);
+                  onNotify(`সঞ্চয় ট্রান্সফার সফল! রসিদ নং: ${res.receiptNo}`);
+                  setSavTrfForm({ from_member_id: '', to_member_id: '', amount: '' });
+                  await loadData();
+                  await onRefreshBootstrap();
+                } catch (err) {
+                  onNotify((err as Error).message, true);
+                }
+              }}
+            >
+              <div className="erp-field"><label>প্রেরক সদস্য (যার হিসাব থেকে যাবে)*</label><select className="select" required value={savTrfForm.from_member_id} onChange={(e) => setSavTrfForm({ ...savTrfForm, from_member_id: e.target.value })}><option value="">— নির্বাচন —</option>{members.map((m) => <option key={m.id} value={m.id}>{m.member_code} — {m.name_bn} (৳{m.savings_balance})</option>)}</select></div>
+              <div className="erp-field"><label>প্রাপক সদস্য (যার হিসাবে জমা হবে)*</label><select className="select" required value={savTrfForm.to_member_id} onChange={(e) => setSavTrfForm({ ...savTrfForm, to_member_id: e.target.value })}><option value="">— নির্বাচন —</option>{members.map((m) => <option key={m.id} value={m.id}>{m.member_code} — {m.name_bn}</option>)}</select></div>
+              <div className="erp-field"><label>ট্রান্সফার পরিমাণ (টাকা)*</label><input type="number" className="input" required min="1" value={savTrfForm.amount} onChange={(e) => setSavTrfForm({ ...savTrfForm, amount: e.target.value })} /></div>
+              <button type="submit" className="btn btn-primary">সঞ্চয় ট্রান্সফার সম্পন্ন করুন</button>
+            </form>
+          </div>
+
+          <div className="erp-card">
+            <div className="erp-card-head"><div className="erp-card-title">সঞ্চয় হিসাব চূড়ান্ত বন্ধ (Account Closing)</div></div>
+            <p style={{ fontSize: '0.86rem', color: '#475569', marginBottom: 14 }}>
+              হিসাব বন্ধ করলে সদস্যের সম্পূর্ণ অবশিষ্ট সঞ্চয় ব্যালেন্স চূড়ান্ত উত্তোলন ভাউচার হিসেবে পরিশোধ হবে এবং সঞ্চয় হিসাব ক্লোজড হিসেবে চিহ্নিত হবে।
+            </p>
+            <div className="erp-field" style={{ marginBottom: 12 }}>
+              <label>সদস্য নির্বাচন*</label>
+              <select className="select" value={closeMemberId} onChange={(e) => setCloseMemberId(e.target.value)}>
+                <option value="">— নির্বাচন —</option>
+                {members.map((m) => <option key={m.id} value={m.id}>{m.member_code} — {m.name_bn} (স্থিতি: ৳{m.savings_balance})</option>)}
+              </select>
+            </div>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={async () => {
+                if (!closeMemberId) return;
+                try {
+                  const res = await runErpAction('close_savings_account', { member_id: closeMemberId });
+                  onNotify(`সঞ্চয় হিসাব বন্ধ হয়েছে! পরিশোধিত: ${formatMoney(res.paidAmount, lang)}`);
+                  onPrintReceipt({
+                    title: 'সঞ্চয় হিসাব চূড়ান্ত বন্ধ ভাউচার',
+                    receiptNo: res.receiptNo,
+                    date: new Date().toISOString().slice(0, 10),
+                    memberName: res.memberName,
+                    amount: Number(res.paidAmount),
+                    method: 'Cash',
+                    note: 'চূড়ান্ত সঞ্চয় স্থিতি পরিশোধ ও হিসাব বন্ধ',
+                  });
+                  setCloseMemberId('');
+                  await loadData();
+                  await onRefreshBootstrap();
+                } catch (err) {
+                  onNotify((err as Error).message, true);
+                }
+              }}
+            >
+              সঞ্চয় হিসাব চূড়ান্ত বন্ধ ও রসিদ প্রিন্ট
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     if (route === 'savings/collection' || route === 'savings/withdraw') {
       const isWithdraw = route === 'savings/withdraw';
       return (
@@ -484,6 +609,49 @@ export default function SavingsLoansModule(props: ModuleSharedProps) {
           <div className="erp-field"><label>জামিনদারের নাম</label><input className="input" value={loanForm.guarantor_name} onChange={(e) => setLoanForm({ ...loanForm, guarantor_name: e.target.value })} /></div>
           <div className="erp-field"><label>জামিনদারের মোবাইল</label><input className="input" value={loanForm.guarantor_mobile} onChange={(e) => setLoanForm({ ...loanForm, guarantor_mobile: e.target.value })} /></div>
           <div className="erp-field"><label>জামিনদারের এনআইডি</label><input className="input" value={loanForm.guarantor_nid} onChange={(e) => setLoanForm({ ...loanForm, guarantor_nid: e.target.value })} /></div>
+          <div className="erp-field">
+            <label>জামিনদারের ছবি আপলোড</label>
+            <input
+              type="file"
+              accept="image/*"
+              className="input"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                const fd = new FormData();
+                fd.append('file', f);
+                fd.append('category', 'guarantor');
+                const res = await fetch('/api/media', { method: 'POST', body: fd });
+                const j = await res.json();
+                if (res.ok && j.item?.url) {
+                  setLoanForm((prev) => ({ ...prev, guarantor_photo_url: j.item.url }));
+                  onNotify('জামিনদারের ছবি আপলোড হয়েছে!');
+                }
+              }}
+            />
+          </div>
+          <div className="erp-field">
+            <label>জামিনদারের NID ছবি আপলোড</label>
+            <input
+              type="file"
+              accept="image/*"
+              className="input"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                const fd = new FormData();
+                fd.append('file', f);
+                fd.append('category', 'guarantor_nid');
+                const res = await fetch('/api/media', { method: 'POST', body: fd });
+                const j = await res.json();
+                if (res.ok && j.item?.url) {
+                  setLoanForm((prev) => ({ ...prev, guarantor_nid_photo_url: j.item.url }));
+                  onNotify('জামিনদারের NID আপলোড হয়েছে!');
+                }
+              }}
+            />
+          </div>
+          <div className="erp-field"><label>মন্তব্য / শর্তাবলী</label><input className="input" value={loanForm.note} onChange={(e) => setLoanForm({ ...loanForm, note: e.target.value })} /></div>
           <div className="erp-field"><label>১০০ টাকার স্ট্যাম্প (সংখ্যা)</label><input type="number" className="input" value={loanForm.stamp_100} onChange={(e) => setLoanForm({ ...loanForm, stamp_100: e.target.value })} /></div>
           <div className="erp-field"><label>৫০ টাকার স্ট্যাম্প (সংখ্যা)</label><input type="number" className="input" value={loanForm.stamp_50} onChange={(e) => setLoanForm({ ...loanForm, stamp_50: e.target.value })} /></div>
           <div className="erp-field"><label>২০ টাকার স্ট্যাম্প (সংখ্যা)</label><input type="number" className="input" value={loanForm.stamp_20} onChange={(e) => setLoanForm({ ...loanForm, stamp_20: e.target.value })} /></div>
@@ -769,19 +937,40 @@ export default function SavingsLoansModule(props: ModuleSharedProps) {
     );
   }
 
-  // 6. Loan Management / Applications / Overdue / Close & Reschedule
-  const effectiveTab = route === 'loans/applications' ? 'pending' : route === 'loans/overdue' ? 'overdue' : statusTab;
+  // 6. Loan Management / Applications / Overdue / Due Today / Schedule
+  const effectiveTab = route === 'loans/applications' ? 'pending' : route === 'loans/overdue' ? 'overdue' : route === 'loans/due_today' ? 'active' : statusTab;
   const visibleLoans = loans.filter((l) => {
     const matchTab = effectiveTab === 'all' || l.status === effectiveTab;
     const matchS = !search || `${l.loan_no} ${l.member_name} ${l.member_code} ${l.mobile}`.toLowerCase().includes(search.toLowerCase());
     return matchTab && matchS;
   });
 
+  function buildScheduleRows(ln: { disburse_date: string; total_installments: number; paid_installments: number; installment_amount: number; frequency: string }) {
+    const start = new Date(ln.disburse_date || new Date());
+    const count = Math.min(60, Math.max(1, Number(ln.total_installments || 12)));
+    const stepDays = ln.frequency === 'daily' ? 1 : ln.frequency === 'weekly' ? 7 : ln.frequency === 'biweekly' ? 15 : 30;
+    const today = new Date();
+    const rows = [];
+    for (let i = 1; i <= count; i++) {
+      const dueDate = new Date(start.getTime() + i * stepDays * 86400000);
+      const isPaid = i <= Number(ln.paid_installments || 0);
+      const isOverdue = !isPaid && dueDate < today;
+      rows.push({ no: i, dueDate: dueDate.toISOString().slice(0, 10), amount: ln.installment_amount, status: isPaid ? 'পরিশোধিত' : isOverdue ? 'বকেয়া (Overdue)' : 'আসন্ন' });
+    }
+    return rows;
+  }
+
   return (
     <div className="erp-card">
       <div className="erp-card-head">
         <div className="erp-card-title">
-          {route === 'loans/overdue' ? <><AlertTriangle size={18} color="#dc2626" /> মেয়াদোত্তীর্ণ লোন ও PAR তালিকা</> : route === 'loans/applications' ? 'অপেক্ষমাণ লোন আবেদন ও অনুমোদন' : 'লোন ব্যবস্থাপনা, ক্লোজিং ও রিশিডিউল'}
+          {route === 'loans/overdue'
+            ? <><AlertTriangle size={18} color="#dc2626" /> মেয়াদোত্তীর্ণ লোন ও PAR তালিকা</>
+            : route === 'loans/due_today'
+              ? <><Calendar size={18} color="#059669" /> আজকের লোন কিস্তির তারিখ ও আদায়যোগ্য তালিকা</>
+              : route === 'loans/applications'
+                ? 'অপেক্ষমাণ লোন আবেদন ও অনুমোদন'
+                : 'লোন ব্যবস্থাপনা, কিস্তি শিডিউল ও রিশিডিউল'}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => onNavigate('loans/disburse')}>+ নতুন লোন</button>
@@ -790,7 +979,7 @@ export default function SavingsLoansModule(props: ModuleSharedProps) {
         </div>
       </div>
 
-      {route !== 'loans/applications' && route !== 'loans/overdue' && (
+      {route !== 'loans/applications' && route !== 'loans/overdue' && route !== 'loans/due_today' && (
         <div className="erp-tabs">
           {(['all', 'active', 'pending', 'overdue', 'closed'] as const).map((st) => (
             <button key={st} type="button" className={`erp-tab ${statusTab === st ? 'active' : ''}`} onClick={() => setStatusTab(st)}>
@@ -812,10 +1001,10 @@ export default function SavingsLoansModule(props: ModuleSharedProps) {
                 <th>লোন নং</th>
                 <th>সদস্য</th>
                 <th>ধরন ও কিস্তি</th>
-                <th>মূল + মুনাফা</th>
+                <th>মোট প্রদেয়</th>
                 <th>আদায়</th>
                 <th>বকেয়া লোন</th>
-                <th>অবস্থা / বকেয়া দিন</th>
+                <th>অবস্থা</th>
                 <th className="no-print">অ্যাকশন</th>
               </tr>
             </thead>
@@ -835,6 +1024,9 @@ export default function SavingsLoansModule(props: ModuleSharedProps) {
                   </td>
                   <td className="no-print">
                     <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                      <button type="button" className="btn btn-outline btn-sm" title="কিস্তি শিডিউল টেবিল" onClick={() => setScheduleLoan(l)}>
+                        <Calendar size={13} /> শিডিউল
+                      </button>
                       {l.status === 'pending' && (
                         <>
                           <button type="button" className="btn btn-primary btn-sm" onClick={async () => { await runErpAction('update_loan_status', { id: l.id, status: 'active' }); onNotify(`${l.loan_no} অনুমোদন ও বিতরণ সম্পন্ন!`); await loadData(); await onRefreshBootstrap(); }}>
@@ -864,6 +1056,47 @@ export default function SavingsLoansModule(props: ModuleSharedProps) {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* AUTO LOAN INSTALLMENT SCHEDULE MODAL */}
+      {scheduleLoan && (
+        <div className="erp-modal-backdrop" onClick={() => setScheduleLoan(null)}>
+          <div className="erp-modal" style={{ maxWidth: 740 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <h3 style={{ fontWeight: 800 }}>কিস্তি পরিশোধের শিডিউল — {scheduleLoan.loan_no} ({scheduleLoan.member_name})</h3>
+                <div style={{ fontSize: '0.82rem', color: '#64748b' }}>
+                  মোট প্রদেয়: {formatMoney(scheduleLoan.total_payable, lang)} · প্রতি কিস্তি: {formatMoney(scheduleLoan.installment_amount, lang)} ({scheduleLoan.frequency})
+                </div>
+              </div>
+              <button type="button" className="btn btn-primary btn-sm no-print" onClick={() => window.print()}>
+                <Printer size={14} /> শিডিউল প্রিন্ট
+              </button>
+            </div>
+            <div className="erp-table-wrap">
+              <table className="erp-table">
+                <thead><tr><th>কিস্তি নং</th><th>নির্ধারিত তারিখ</th><th>কিস্তির পরিমাণ</th><th>অবস্থা</th></tr></thead>
+                <tbody>
+                  {buildScheduleRows(scheduleLoan).map((row) => (
+                    <tr key={row.no}>
+                      <td><strong>কিস্তি #{formatNumber(row.no, lang)}</strong></td>
+                      <td>{formatDateBn(row.dueDate, lang)}</td>
+                      <td><strong>{formatMoney(row.amount, lang)}</strong></td>
+                      <td>
+                        <span className={`badge ${row.status === 'পরিশোধিত' ? 'badge-green' : row.status.includes('Overdue') ? 'badge-red' : 'badge-blue'}`}>
+                          {row.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ marginTop: 14, textAlign: 'right' }} className="no-print">
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setScheduleLoan(null)}>বন্ধ করুন</button>
+            </div>
+          </div>
         </div>
       )}
     </div>

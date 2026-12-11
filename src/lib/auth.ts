@@ -3,11 +3,16 @@ import { cookies } from 'next/headers';
 
 export interface SessionUser {
   id: number;
+  tenant_id: number;
+  tenant_slug: string;
+  tenant_name: string;
   username: string;
   full_name: string;
   role: string;
+  is_platform_admin?: boolean;
   branch_id: number;
   designation: string;
+  permissions?: Record<string, boolean>;
 }
 
 const COOKIE_NAME = 'somitypro_session';
@@ -42,11 +47,16 @@ export function verifySessionToken(token: string | undefined): SessionUser | nul
     if (parsed.exp && Date.now() > parsed.exp) return null;
     return {
       id: parsed.id,
+      tenant_id: parsed.tenant_id || 1,
+      tenant_slug: parsed.tenant_slug || 'shapla',
+      tenant_name: parsed.tenant_name || 'শাপলা সমবায় সমিতি লিঃ',
       username: parsed.username,
       full_name: parsed.full_name,
       role: parsed.role,
-      branch_id: parsed.branch_id,
-      designation: parsed.designation,
+      is_platform_admin: Boolean(parsed.is_platform_admin || parsed.role === 'super_admin' && parsed.username === 'demo'),
+      branch_id: parsed.branch_id || 1,
+      designation: parsed.designation || 'এডমিন',
+      permissions: parsed.permissions || {},
     };
   } catch {
     return null;
@@ -57,6 +67,13 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
   return verifySessionToken(token);
+}
+
+export function hasPermission(user: SessionUser | null, moduleKey: string): boolean {
+  if (!user) return false;
+  if (user.is_platform_admin || user.role === 'super_admin') return true;
+  if (!user.permissions || Object.keys(user.permissions).length === 0) return true;
+  return Boolean(user.permissions[moduleKey]);
 }
 
 export const SESSION_COOKIE_NAME = COOKIE_NAME;

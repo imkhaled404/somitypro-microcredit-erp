@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Building2, MapPin, UserPlus, Printer, Download, Upload, Search, Eye, ArrowRightLeft,
-  CheckCircle2, XCircle, CreditCard,
+  CheckCircle2, XCircle, CreditCard, Pencil, Trash2, BadgeCheck, FileText,
 } from 'lucide-react';
 import { ModuleSharedProps, runErpAction } from './ErpTypes';
 import { exportToExcelCSV, formatDateBn, formatMoney, formatNumber } from '@/lib/format';
@@ -19,12 +19,18 @@ export default function BranchesCentersMembersModule(props: ModuleSharedProps) {
   // Center form
   const [cenForm, setCenForm] = useState({ branch_id: String(bootstrap.branches[0]?.id || 1), code: '', name_bn: '', area: '', collection_day: 'রবিবার', officer_id: String(bootstrap.staff[0]?.id || '') });
 
-  // Member filters & profile modal
+  // Member filters & modals
   const [search, setSearch] = useState('');
   const [centerFilter, setCenterFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [viewMember, setViewMember] = useState<any | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [editMember, setEditMember] = useState<any | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [idCardMember, setIdCardMember] = useState<any | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [ledgerData, setLedgerData] = useState<{ member: any; transactions: any[] } | null>(null);
   const [transferTarget, setTransferTarget] = useState<{ id: number; center_id: string } | null>(null);
 
   // 2-step Member Creation Wizard
@@ -548,25 +554,65 @@ export default function BranchesCentersMembersModule(props: ModuleSharedProps) {
                     </span>
                   </td>
                   <td className="no-print">
-                    <div style={{ display: 'flex', gap: 5 }}>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                       <button type="button" className="btn btn-outline btn-sm" title="পূর্ণ প্রোফাইল ও পাসবই" onClick={() => setViewMember(m)}>
-                        <Eye size={14} />
+                        <Eye size={13} />
+                      </button>
+                      <button type="button" className="btn btn-outline btn-sm" title="সম্পাদনা (Edit)" onClick={() => setEditMember({ ...m })}>
+                        <Pencil size={13} color="#2563eb" />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        title="পূর্ণাঙ্গ লেজার ও স্টেটমেন্ট"
+                        onClick={async () => {
+                          const r = await fetch(`/api/erp/data?entity=member_ledger&member_id=${m.id}`);
+                          const d = await r.json();
+                          setLedgerData({ member: m, transactions: d.transactions || [] });
+                        }}
+                      >
+                        <FileText size={13} color="#059669" />
+                      </button>
+                      <button type="button" className="btn btn-outline btn-sm" title="সদস্য ID কার্ড" onClick={() => setIdCardMember(m)}>
+                        <BadgeCheck size={13} color="#7c3aed" />
                       </button>
                       <button type="button" className="btn btn-outline btn-sm" title="কেন্দ্র স্থানান্তর" onClick={() => setTransferTarget({ id: m.id, center_id: String(m.center_id || '') })}>
-                        <ArrowRightLeft size={14} />
+                        <ArrowRightLeft size={13} />
                       </button>
                       <button
                         type="button"
                         className="btn btn-outline btn-sm"
                         title="সক্রিয়/নিষ্ক্রিয়"
                         onClick={async () => {
-                          await runErpAction('toggle_member_status', { id: m.id, status: m.status });
-                          onNotify('সদস্যের অবস্থা পরিবর্তন করা হয়েছে');
-                          loadMembers();
-                          onRefreshBootstrap();
+                          try {
+                            await runErpAction('toggle_member_status', { id: m.id, status: m.status });
+                            onNotify('সদস্যের অবস্থা পরিবর্তন করা হয়েছে');
+                            loadMembers();
+                            onRefreshBootstrap();
+                          } catch (err) {
+                            onNotify((err as Error).message, true);
+                          }
                         }}
                       >
-                        {m.status === 'active' ? <XCircle size={14} color="#dc2626" /> : <CheckCircle2 size={14} color="#059669" />}
+                        {m.status === 'active' ? <XCircle size={13} color="#d97706" /> : <CheckCircle2 size={13} color="#059669" />}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        title="ডিলিট (Delete)"
+                        onClick={async () => {
+                          if (!confirm(`আপনি কি নিশ্চিত "${m.name_bn}" কে মুছে ফেলতে চান?`)) return;
+                          try {
+                            await runErpAction('delete_member', { id: m.id });
+                            onNotify('সদস্য সফলভাবে মুছে ফেলা হয়েছে');
+                            loadMembers();
+                            onRefreshBootstrap();
+                          } catch (err) {
+                            onNotify((err as Error).message, true);
+                          }
+                        }}
+                      >
+                        <Trash2 size={13} color="#dc2626" />
                       </button>
                     </div>
                   </td>
@@ -574,6 +620,124 @@ export default function BranchesCentersMembersModule(props: ModuleSharedProps) {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* MEMBER EDIT MODAL */}
+      {editMember && (
+        <div className="erp-modal-backdrop" onClick={() => setEditMember(null)}>
+          <div className="erp-modal" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ marginBottom: 14, fontWeight: 800 }}>সদস্যের তথ্য সম্পাদনা — {editMember.member_code}</h3>
+            <form
+              className="erp-form-grid"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await runErpAction('update_member', editMember);
+                  onNotify('সদস্যের তথ্য সফলভাবে আপডেট হয়েছে!');
+                  setEditMember(null);
+                  loadMembers();
+                } catch (err) {
+                  onNotify((err as Error).message, true);
+                }
+              }}
+            >
+              <div className="erp-field"><label>নাম*</label><input className="input" required value={editMember.name_bn || ''} onChange={(e) => setEditMember({ ...editMember, name_bn: e.target.value })} /></div>
+              <div className="erp-field"><label>মোবাইল*</label><input className="input" required value={editMember.mobile || ''} onChange={(e) => setEditMember({ ...editMember, mobile: e.target.value })} /></div>
+              <div className="erp-field"><label>পিতা/স্বামী</label><input className="input" value={editMember.father_or_husband || ''} onChange={(e) => setEditMember({ ...editMember, father_or_husband: e.target.value })} /></div>
+              <div className="erp-field"><label>এনআইডি</label><input className="input" value={editMember.nid || ''} onChange={(e) => setEditMember({ ...editMember, nid: e.target.value })} /></div>
+              <div className="erp-field"><label>পেশা</label><input className="input" value={editMember.occupation || ''} onChange={(e) => setEditMember({ ...editMember, occupation: e.target.value })} /></div>
+              <div className="erp-field"><label>নমিনী</label><input className="input" value={editMember.nominee_name || ''} onChange={(e) => setEditMember({ ...editMember, nominee_name: e.target.value })} /></div>
+              <div className="erp-field full"><label>ঠিকানা</label><input className="input" value={editMember.present_address || ''} onChange={(e) => setEditMember({ ...editMember, present_address: e.target.value })} /></div>
+              <div className="erp-field full" style={{ display: 'flex', gap: 8 }}>
+                <button type="submit" className="btn btn-primary">আপডেট সংরক্ষণ</button>
+                <button type="button" className="btn btn-outline" onClick={() => setEditMember(null)}>বাতিল</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MEMBER ID CARD MODAL */}
+      {idCardMember && (
+        <div className="erp-modal-backdrop" onClick={() => setIdCardMember(null)}>
+          <div className="erp-modal" style={{ maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ border: '2px solid #064e3b', borderRadius: 14, overflow: 'hidden', textAlign: 'center' }}>
+              <div style={{ background: 'linear-gradient(135deg,#083c30,#059669)', color: '#fff', padding: 14 }}>
+                <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>{bootstrap.settings.orgNameBn}</div>
+                <div style={{ fontSize: '0.73rem', color: '#a7f3d0' }}>সদস্য পরিচয়পত্র (MEMBER ID CARD)</div>
+              </div>
+              <div style={{ padding: 18 }}>
+                {idCardMember.photo_url ? (
+                  <img src={idCardMember.photo_url} alt={idCardMember.name_bn} style={{ width: 72, height: 72, borderRadius: '50%', objectFit: 'cover', margin: '0 auto 10px', border: '2px solid #059669' }} />
+                ) : (
+                  <div style={{ width: 68, height: 68, borderRadius: '50%', background: '#dcfce7', color: '#047857', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 10px', fontSize: '1.6rem', fontWeight: 800 }}>
+                    {idCardMember.name_bn?.charAt(0)}
+                  </div>
+                )}
+                <h3 style={{ fontWeight: 800 }}>{idCardMember.name_bn}</h3>
+                <div className="badge badge-green" style={{ margin: '5px 0 10px' }}>{idCardMember.member_code} · {idCardMember.passbook_no}</div>
+                <div style={{ fontSize: '0.83rem', color: '#334155', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div><strong>পিতা/স্বামী:</strong> {idCardMember.father_or_husband || '—'}</div>
+                  <div><strong>কেন্দ্র:</strong> {idCardMember.center_name || '—'}</div>
+                  <div><strong>মোবাইল:</strong> {idCardMember.mobile}</div>
+                  <div><strong>এনআইডি:</strong> {idCardMember.nid || '—'}</div>
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 14 }} className="no-print">
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => window.print()}><Printer size={14} /> ID কার্ড প্রিন্ট</button>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setIdCardMember(null)}>বন্ধ</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FULL MEMBER LEDGER / STATEMENT MODAL */}
+      {ledgerData && (
+        <div className="erp-modal-backdrop" onClick={() => setLedgerData(null)}>
+          <div className="erp-modal" style={{ maxWidth: 780 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <h3 style={{ fontWeight: 800 }}>সদস্য লেনদেন স্টেটমেন্ট — {ledgerData.member.name_bn} ({ledgerData.member.member_code})</h3>
+                <div style={{ fontSize: '0.82rem', color: '#64748b' }}>সঞ্চয় স্থিতি: {formatMoney(ledgerData.member.savings_balance, lang)} · বকেয়া ঋণ: {formatMoney(ledgerData.member.loan_due, lang)}</div>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }} className="no-print">
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => window.print()}><Printer size={14} /> প্রিন্ট</button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => exportToExcelCSV(`statement-${ledgerData.member.member_code}`, ['তারিখ', 'খাত', 'রসিদ', 'পরিমাণ', 'মাধ্যম', 'মন্তব্য'], ledgerData.transactions.map((t) => [t.tx_date, t.category, t.receipt_no, t.amount, t.payment_method, t.note]))}
+                >
+                  <Download size={14} /> এক্সেল
+                </button>
+              </div>
+            </div>
+            <div className="erp-table-wrap">
+              <table className="erp-table">
+                <thead><tr><th>তারিখ</th><th>খাত / বিবরণ</th><th>রসিদ নং</th><th>টাকা</th><th>মাধ্যম</th><th>মন্তব্য</th></tr></thead>
+                <tbody>
+                  {ledgerData.transactions.length === 0 ? (
+                    <tr><td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>কোনো লেনদেন পাওয়া যায়নি</td></tr>
+                  ) : (
+                    ledgerData.transactions.map((t, idx) => (
+                      <tr key={idx}>
+                        <td>{formatDateBn(t.tx_date, lang)}</td>
+                        <td><strong>{t.category}</strong></td>
+                        <td>{t.receipt_no}</td>
+                        <td><strong>{formatMoney(t.amount, lang)}</strong></td>
+                        <td>{t.payment_method}</td>
+                        <td>{t.note}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ marginTop: 14, textAlign: 'right' }} className="no-print">
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setLedgerData(null)}>বন্ধ করুন</button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -587,7 +751,7 @@ export default function BranchesCentersMembersModule(props: ModuleSharedProps) {
                 <div style={{ fontSize: '0.82rem', color: '#64748b' }}>পাসবই: {viewMember.passbook_no} · ভর্তির তারিখ: {formatDateBn(viewMember.admission_date, lang)}</div>
               </div>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => window.print()}>
-                <Printer size={14} /> পাসবই / কার্ড প্রিন্ট
+                <Printer size={14} /> পাসবই প্রিন্ট
               </button>
             </div>
             <div className="erp-form-grid" style={{ marginBottom: 14 }}>

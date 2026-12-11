@@ -29,6 +29,7 @@ export default function DepositsCapitalModule(props: ModuleSharedProps) {
   // Share states
   const [shareBuyForm, setShareBuyForm] = useState({ member_id: '', share_count: '10', unit_price: '500', payment_method: 'Cash', note: '' });
   const [shareWdForm, setShareWdForm] = useState({ share_account_id: '', share_count: '5', note: '' });
+  const [shareTrfForm, setShareTrfForm] = useState({ from_share_account_id: '', to_member_id: '', share_count: '5' });
   const [shareDivRate, setShareDivRate] = useState('10');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [certHolder, setCertHolder] = useState<any | null>(null);
@@ -370,12 +371,12 @@ export default function DepositsCapitalModule(props: ModuleSharedProps) {
     return (
       <div className="erp-card">
         <div className="erp-card-head">
-          <div className="erp-card-title">FDR ব্যবস্থাপনা — সর্বমোট FDR মূলধন: {formatMoney(totalFdr, lang)}</div>
+          <div className="erp-card-title">FDR ব্যবস্থাপনা, নবায়ন ও রিপোর্ট — সর্বমোট মূলধন: {formatMoney(totalFdr, lang)}</div>
           <button type="button" className="btn btn-outline btn-sm" onClick={() => window.print()}><Printer size={14} /> প্রিন্ট</button>
         </div>
         <div className="erp-table-wrap">
           <table className="erp-table">
-            <thead><tr><th>হিসাব নং</th><th>সদস্য</th><th>স্কিম</th><th>FDR মূলধন</th><th>মুনাফা হার</th><th>প্রদত্ত মুনাফা</th><th>মেয়াদপূর্তি</th><th>অবস্থা</th></tr></thead>
+            <thead><tr><th>হিসাব নং</th><th>সদস্য</th><th>স্কিম</th><th>FDR মূলধন</th><th>মুনাফা হার</th><th>প্রদত্ত মুনাফা</th><th>মেয়াদপূর্তি</th><th>অবস্থা</th><th className="no-print">নবায়ন</th></tr></thead>
             <tbody>
               {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
               {accounts.map((a: any) => (
@@ -388,6 +389,19 @@ export default function DepositsCapitalModule(props: ModuleSharedProps) {
                   <td>{formatMoney(a.total_profit_paid, lang)}</td>
                   <td>{formatDateBn(a.maturity_date, lang)}</td>
                   <td><span className={`badge ${a.status === 'active' ? 'badge-green' : 'badge-slate'}`}>{a.status}</span></td>
+                  <td className="no-print">
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={async () => {
+                        await runErpAction('renew_fdr_account', { fdr_account_id: a.id, duration_months: 12 });
+                        onNotify(`${a.account_no} সফলভাবে +১২ মাস নবায়ন (Renew) হয়েছে!`);
+                        await loadModule();
+                      }}
+                    >
+                      +১২ মাস নবায়ন
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -405,7 +419,7 @@ export default function DepositsCapitalModule(props: ModuleSharedProps) {
 
     return (
       <div>
-        <div className="pub-grid-2">
+        <div className="pub-grid-3">
           <div className="erp-card">
             <div className="erp-card-head"><div className="erp-card-title"><PieChart size={18} /> শেয়ার ক্রয় / ইস্যু</div></div>
             <form
@@ -429,22 +443,58 @@ export default function DepositsCapitalModule(props: ModuleSharedProps) {
             >
               <div className="erp-field"><label>সদস্য নির্বাচন*</label><select className="select" required value={shareBuyForm.member_id} onChange={(e) => setShareBuyForm({ ...shareBuyForm, member_id: e.target.value })}><option value="">— নির্বাচন —</option>{members.map((m) => <option key={m.id} value={m.id}>{m.member_code} — {m.name_bn}</option>)}</select></div>
               <div className="erp-form-grid">
-                <div className="erp-field"><label>শেয়ারের সংখ্যা*</label><input type="number" className="input" required value={shareBuyForm.share_count} onChange={(e) => setShareBuyForm({ ...shareBuyForm, share_count: e.target.value })} /></div>
-                <div className="erp-field"><label>প্রতি শেয়ারের মূল্য*</label><input type="number" className="input" required value={shareBuyForm.unit_price} onChange={(e) => setShareBuyForm({ ...shareBuyForm, unit_price: e.target.value })} /></div>
+                <div className="erp-field"><label>শেয়ার সংখ্যা*</label><input type="number" className="input" required value={shareBuyForm.share_count} onChange={(e) => setShareBuyForm({ ...shareBuyForm, share_count: e.target.value })} /></div>
+                <div className="erp-field"><label>প্রতি শেয়ার*</label><input type="number" className="input" required value={shareBuyForm.unit_price} onChange={(e) => setShareBuyForm({ ...shareBuyForm, unit_price: e.target.value })} /></div>
               </div>
-              <div style={{ fontWeight: 700, color: '#047857' }}>মোট শেয়ার মূলধন: {formatMoney(Number(shareBuyForm.share_count) * Number(shareBuyForm.unit_price), lang)}</div>
+              <div style={{ fontWeight: 700, color: '#047857' }}>মোট মূলধন: {formatMoney(Number(shareBuyForm.share_count) * Number(shareBuyForm.unit_price), lang)}</div>
               <button type="submit" className="btn btn-primary">শেয়ার ইস্যু করুন</button>
             </form>
           </div>
 
           <div className="erp-card">
-            <div className="erp-card-head"><div className="erp-card-title">লভ্যাংশ বণ্টন ও শেয়ার সমর্পণ</div></div>
-            <div style={{ marginBottom: 16, paddingBottom: 14, borderBottom: '1px solid #e2e8f0' }}>
-              <label style={{ display: 'block', fontWeight: 700, fontSize: '0.84rem', marginBottom: 6 }}>সকল শেয়ারহোল্ডারকে লভ্যাংশ প্রদান (%)</label>
+            <div className="erp-card-head"><div className="erp-card-title">শেয়ার ট্রান্সফার (সদস্য → সদস্য)</div></div>
+            <form
+              style={{ display: 'flex', flexDirection: 'column', gap: 11 }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  const res = await runErpAction('share_transfer', shareTrfForm);
+                  onNotify(`শেয়ার ট্রান্সফার সফল! রসিদ: ${res.receiptNo}`);
+                  await loadModule();
+                  await onRefreshBootstrap();
+                } catch (err) {
+                  onNotify((err as Error).message, true);
+                }
+              }}
+            >
+              <div className="erp-field">
+                <label>দাতা শেয়ারহোল্ডার*</label>
+                <select className="select" required value={shareTrfForm.from_share_account_id} onChange={(e) => setShareTrfForm({ ...shareTrfForm, from_share_account_id: e.target.value })}>
+                  <option value="">— শেয়ার হিসাব —</option>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  {accounts.map((a: any) => <option key={a.id} value={a.id}>{a.account_no} — {a.member_name} ({a.share_count} শেয়ার)</option>)}
+                </select>
+              </div>
+              <div className="erp-field">
+                <label>গ্রহীতা সদস্য*</label>
+                <select className="select" required value={shareTrfForm.to_member_id} onChange={(e) => setShareTrfForm({ ...shareTrfForm, to_member_id: e.target.value })}>
+                  <option value="">— সদস্য —</option>
+                  {members.map((m) => <option key={m.id} value={m.id}>{m.member_code} — {m.name_bn}</option>)}
+                </select>
+              </div>
+              <div className="erp-field"><label>ট্রান্সফার শেয়ার সংখ্যা*</label><input type="number" className="input" required min="1" value={shareTrfForm.share_count} onChange={(e) => setShareTrfForm({ ...shareTrfForm, share_count: e.target.value })} /></div>
+              <button type="submit" className="btn btn-blue">শেয়ার ট্রান্সফার</button>
+            </form>
+          </div>
+
+          <div className="erp-card">
+            <div className="erp-card-head"><div className="erp-card-title">লভ্যাংশ বণ্টন ও সমর্পণ</div></div>
+            <div style={{ marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid #e2e8f0' }}>
+              <label style={{ display: 'block', fontWeight: 700, fontSize: '0.84rem', marginBottom: 6 }}>সকল শেয়ারহোল্ডারকে লভ্যাংশ (%)</label>
               <div style={{ display: 'flex', gap: 8 }}>
                 <input type="number" className="input" value={shareDivRate} onChange={(e) => setShareDivRate(e.target.value)} />
-                <button type="button" className="btn btn-amber" onClick={async () => { const r = await runErpAction('share_distribute_dividend', { rate: Number(shareDivRate) }); onNotify(`মোট ${formatMoney(r.total, lang)} শেয়ার লভ্যাংশ বণ্টন হয়েছে!`); await loadModule(); }}>
-                  লভ্যাংশ বণ্টন
+                <button type="button" className="btn btn-amber" onClick={async () => { const r = await runErpAction('share_distribute_dividend', { rate: Number(shareDivRate) }); onNotify(`মোট ${formatMoney(r.total, lang)} লভ্যাংশ বণ্টন হয়েছে!`); await loadModule(); }}>
+                  বণ্টন
                 </button>
               </div>
             </div>

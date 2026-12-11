@@ -1,11 +1,26 @@
 export interface BootstrapData {
   user: {
     id: number;
+    tenant_id: number;
+    tenant_slug: string;
+    tenant_name: string;
     username: string;
     full_name: string;
     role: string;
+    is_platform_admin?: boolean;
     branch_id: number;
     designation: string;
+    permissions?: Record<string, boolean>;
+  };
+  tenant: {
+    id: number;
+    slug: string;
+    name_bn: string;
+    name_en: string;
+    plan_name: string;
+    max_members: number;
+    expires_at?: string;
+    status?: string;
   };
   kpi: {
     active_members: number;
@@ -53,6 +68,8 @@ export interface BootstrapData {
   staff: any[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   loanTypes: any[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  savingsSchemes: any[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   dpsSchemes: any[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

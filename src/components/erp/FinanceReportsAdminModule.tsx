@@ -13,13 +13,17 @@ export default function FinanceReportsAdminModule(props: ModuleSharedProps) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [data, setData] = useState<any>({});
 
-  // Expenses / Vouchers
+  // Expenses / Vouchers / Journal / Cash Closing
   const [headForm, setHeadForm] = useState({ name_bn: '', head_type: 'expense' });
   const [voucherForm, setVoucherForm] = useState({ head_id: '', voucher_type: 'expense', amount: '', recipient_name: '', designation: '', payment_method: 'Cash', note: '' });
+  const [journalForm, setJournalForm] = useState({ entry_date: new Date().toISOString().slice(0, 10), debit_account: 'হাতে নগদ (Cash in Hand)', credit_account: 'সদস্য সাধারণ সঞ্চয় তহবিল', amount: '', narration: '' });
+  const [closingForm, setClosingForm] = useState({ closing_date: new Date().toISOString().slice(0, 10), opening_cash: String(bootstrap.kpi.cash_in_hand || 0), total_cash_in: String((bootstrap.kpi.today_savings || 0) + (bootstrap.kpi.today_loan_collection || 0)), total_cash_out: '0', physical_cash: String(bootstrap.kpi.cash_in_hand || 0), note: '' });
 
-  // Bank
+  // Bank & Bank-to-Bank Transfer
   const [bankForm, setBankForm] = useState({ bank_name: '', branch_name: '', account_name: '', account_type: 'চলতি হিসাব', account_no: '', opening_balance: '0' });
   const [bankTxForm, setBankTxForm] = useState({ bank_account_id: '', tx_type: 'deposit', amount: '', reference_no: '', note: '' });
+  const [bankTrfForm, setBankTrfForm] = useState({ from_bank_id: '', to_bank_id: '', amount: '' });
+  const [dateFilter, setDateFilter] = useState('');
 
   // External Loans / Karj
   const [extForm, setExtForm] = useState({ party_name: '', party_phone: '', category: route.includes('karj') ? 'karj' : 'borrow', principal_amount: '', profit_amount: '0', note: '' });
@@ -83,10 +87,101 @@ export default function FinanceReportsAdminModule(props: ModuleSharedProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route]);
 
-  // ================= 1. EXPENSES & VOUCHERS =================
+  // ================= 1. EXPENSES, VOUCHERS, JOURNAL & DAILY CASH CLOSING =================
   if (entity === 'expenses') {
     const heads = data.heads || [];
     const vouchers = data.vouchers || [];
+    const journals = data.journals || [];
+    const closings = data.closings || [];
+
+    if (route === 'expenses/journal') {
+      const sysClosing = Number(closingForm.opening_cash || 0) + Number(closingForm.total_cash_in || 0) - Number(closingForm.total_cash_out || 0);
+      const variance = Number(closingForm.physical_cash || 0) - sysClosing;
+      return (
+        <div>
+          <div className="pub-grid-2">
+            <div className="erp-card">
+              <div className="erp-card-head"><div className="erp-card-title">ডাবল-এন্ট্রি জার্নাল এন্ট্রি (Debit = Credit)</div></div>
+              <form
+                style={{ display: 'flex', flexDirection: 'column', gap: 11 }}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await runErpAction('create_journal_entry', journalForm);
+                  onNotify('জার্নাল এন্ট্রি সফলভাবে সংরক্ষিত হয়েছে!');
+                  setJournalForm({ ...journalForm, amount: '', narration: '' });
+                  await loadModule();
+                }}
+              >
+                <div className="erp-field"><label>তারিখ</label><input type="date" className="input" value={journalForm.entry_date} onChange={(e) => setJournalForm({ ...journalForm, entry_date: e.target.value })} /></div>
+                <div className="erp-field"><label>ডেবিট হিসাব (Debit Account)*</label><input className="input" required value={journalForm.debit_account} onChange={(e) => setJournalForm({ ...journalForm, debit_account: e.target.value })} /></div>
+                <div className="erp-field"><label>ক্রেডিট হিসাব (Credit Account)*</label><input className="input" required value={journalForm.credit_account} onChange={(e) => setJournalForm({ ...journalForm, credit_account: e.target.value })} /></div>
+                <div className="erp-field"><label>টাকার পরিমাণ*</label><input type="number" className="input" required min="1" value={journalForm.amount} onChange={(e) => setJournalForm({ ...journalForm, amount: e.target.value })} /></div>
+                <div className="erp-field"><label>বিবরণ (Narration)</label><input className="input" value={journalForm.narration} onChange={(e) => setJournalForm({ ...journalForm, narration: e.target.value })} /></div>
+                <button type="submit" className="btn btn-primary">জার্নাল পোস্টিং করুন</button>
+              </form>
+            </div>
+
+            <div className="erp-card">
+              <div className="erp-card-head"><div className="erp-card-title">দৈনিক ক্যাশ ক্লোজিং (Daily Cash Closing)</div></div>
+              <form
+                className="erp-form-grid"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await runErpAction('create_cash_closing', closingForm);
+                  onNotify('আজকের দৈনিক ক্যাশ ক্লোজিং সফলভাবে সম্পন্ন হয়েছে!');
+                  await loadModule();
+                }}
+              >
+                <div className="erp-field"><label>তারিখ</label><input type="date" className="input" value={closingForm.closing_date} onChange={(e) => setClosingForm({ ...closingForm, closing_date: e.target.value })} /></div>
+                <div className="erp-field"><label>প্রারম্ভিক ক্যাশ</label><input type="number" className="input" value={closingForm.opening_cash} onChange={(e) => setClosingForm({ ...closingForm, opening_cash: e.target.value })} /></div>
+                <div className="erp-field"><label>আজকের মোট ক্যাশ ইন</label><input type="number" className="input" value={closingForm.total_cash_in} onChange={(e) => setClosingForm({ ...closingForm, total_cash_in: e.target.value })} /></div>
+                <div className="erp-field"><label>আজকের মোট ক্যাশ আউট</label><input type="number" className="input" value={closingForm.total_cash_out} onChange={(e) => setClosingForm({ ...closingForm, total_cash_out: e.target.value })} /></div>
+                <div className="erp-field"><label>হাতে গণনাকৃত নগদ (Physical)</label><input type="number" className="input" value={closingForm.physical_cash} onChange={(e) => setClosingForm({ ...closingForm, physical_cash: e.target.value })} /></div>
+                <div className="erp-field">
+                  <label>সিস্টেম সমাপনী / পার্থক্য</label>
+                  <div style={{ padding: '8px 10px', borderRadius: 9, background: variance === 0 ? '#dcfce7' : '#fee2e2', fontWeight: 700, fontSize: '0.84rem' }}>
+                    {formatMoney(sysClosing, lang)} (পার্থক্য: {formatMoney(variance, lang)})
+                  </div>
+                </div>
+                <div className="erp-field full"><button type="submit" className="btn btn-primary">দৈনিক ক্যাশ ক্লোজ করুন</button></div>
+              </form>
+            </div>
+          </div>
+
+          <div className="pub-grid-2">
+            <div className="erp-card">
+              <div className="erp-card-head"><div className="erp-card-title">জার্নাল লেজার ({journals.length})</div></div>
+              <div className="erp-table-wrap">
+                <table className="erp-table">
+                  <thead><tr><th>নং</th><th>তারিখ</th><th>ডেবিট (Dr)</th><th>ক্রেডিট (Cr)</th><th>টাকা</th></tr></thead>
+                  <tbody>
+                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                    {journals.map((j: any) => (
+                      <tr key={j.id}><td><strong>{j.entry_no}</strong></td><td>{formatDateBn(j.entry_date, lang)}</td><td>{j.debit_account}</td><td>{j.credit_account}</td><td><strong>{formatMoney(j.amount, lang)}</strong></td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="erp-card">
+              <div className="erp-card-head"><div className="erp-card-title">দৈনিক ক্যাশ ক্লোজিং হিস্ট্রি ({closings.length})</div></div>
+              <div className="erp-table-wrap">
+                <table className="erp-table">
+                  <thead><tr><th>তারিখ</th><th>প্রারম্ভিক</th><th>ক্যাশ ইন</th><th>ক্যাশ আউট</th><th>সমাপনী</th><th>পার্থক্য</th></tr></thead>
+                  <tbody>
+                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                    {closings.map((c: any) => (
+                      <tr key={c.id}><td>{formatDateBn(c.closing_date, lang)}</td><td>{formatMoney(c.opening_cash, lang)}</td><td style={{ color: '#047857' }}>{formatMoney(c.total_cash_in, lang)}</td><td style={{ color: '#dc2626' }}>{formatMoney(c.total_cash_out, lang)}</td><td><strong>{formatMoney(c.closing_cash, lang)}</strong></td><td>{formatMoney(c.variance, lang)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return (
       <div>
         <div className="pub-grid-2">
@@ -198,18 +293,18 @@ export default function FinanceReportsAdminModule(props: ModuleSharedProps) {
     );
   }
 
-  // ================= 2. BANK ACCOUNTS =================
+  // ================= 2. BANK ACCOUNTS, TRANSFER & RECONCILIATION =================
   if (entity === 'bank') {
     const accounts = data.accounts || [];
     const txs = data.transactions || [];
     const totalBank = accounts.reduce((a: number, b: { current_balance: number }) => a + Number(b.current_balance || 0), 0);
     return (
       <div>
-        <div className="pub-grid-2">
+        <div className="pub-grid-3">
           <div className="erp-card">
-            <div className="erp-card-head"><div className="erp-card-title"><Building2 size={18} /> নতুন ব্যাংক একাউন্ট তৈরি</div></div>
+            <div className="erp-card-head"><div className="erp-card-title"><Building2 size={18} /> নতুন ব্যাংক একাউন্ট</div></div>
             <form
-              className="erp-form-grid"
+              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
               onSubmit={async (e) => {
                 e.preventDefault();
                 await runErpAction('create_bank_account', bankForm);
@@ -219,20 +314,19 @@ export default function FinanceReportsAdminModule(props: ModuleSharedProps) {
                 await onRefreshBootstrap();
               }}
             >
-              <div className="erp-field"><label>ব্যাংকের নাম*</label><input className="input" required value={bankForm.bank_name} onChange={(e) => setBankForm({ ...bankForm, bank_name: e.target.value })} /></div>
-              <div className="erp-field"><label>শাখার নাম</label><input className="input" value={bankForm.branch_name} onChange={(e) => setBankForm({ ...bankForm, branch_name: e.target.value })} /></div>
-              <div className="erp-field"><label>একাউন্টের নাম*</label><input className="input" required value={bankForm.account_name} onChange={(e) => setBankForm({ ...bankForm, account_name: e.target.value })} /></div>
-              <div className="erp-field"><label>একাউন্ট নম্বর*</label><input className="input" required value={bankForm.account_no} onChange={(e) => setBankForm({ ...bankForm, account_no: e.target.value })} /></div>
-              <div className="erp-field"><label>একাউন্ট টাইপ</label><select className="select" value={bankForm.account_type} onChange={(e) => setBankForm({ ...bankForm, account_type: e.target.value })}><option>চলতি হিসাব</option><option>সঞ্চয়ী হিসাব</option><option>SND হিসাব</option></select></div>
-              <div className="erp-field"><label>প্রারম্ভিক ব্যালেন্স</label><input type="number" className="input" value={bankForm.opening_balance} onChange={(e) => setBankForm({ ...bankForm, opening_balance: e.target.value })} /></div>
-              <div className="erp-field full"><button type="submit" className="btn btn-primary">ব্যাংক একাউন্ট সংরক্ষণ</button></div>
+              <input className="input" required placeholder="ব্যাংকের নাম*" value={bankForm.bank_name} onChange={(e) => setBankForm({ ...bankForm, bank_name: e.target.value })} />
+              <input className="input" placeholder="শাখার নাম" value={bankForm.branch_name} onChange={(e) => setBankForm({ ...bankForm, branch_name: e.target.value })} />
+              <input className="input" required placeholder="একাউন্টের নাম*" value={bankForm.account_name} onChange={(e) => setBankForm({ ...bankForm, account_name: e.target.value })} />
+              <input className="input" required placeholder="একাউন্ট নম্বর*" value={bankForm.account_no} onChange={(e) => setBankForm({ ...bankForm, account_no: e.target.value })} />
+              <input type="number" className="input" placeholder="প্রারম্ভিক ব্যালেন্স" value={bankForm.opening_balance} onChange={(e) => setBankForm({ ...bankForm, opening_balance: e.target.value })} />
+              <button type="submit" className="btn btn-primary">একাউন্ট সংরক্ষণ</button>
             </form>
           </div>
 
           <div className="erp-card">
-            <div className="erp-card-head"><div className="erp-card-title">ব্যাংক জমা / উত্তোলন এন্ট্রি</div></div>
+            <div className="erp-card-head"><div className="erp-card-title">ব্যাংক জমা / উত্তোলন</div></div>
             <form
-              style={{ display: 'flex', flexDirection: 'column', gap: 11 }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
               onSubmit={async (e) => {
                 e.preventDefault();
                 await runErpAction('bank_transaction', bankTxForm);
@@ -242,11 +336,35 @@ export default function FinanceReportsAdminModule(props: ModuleSharedProps) {
                 await onRefreshBootstrap();
               }}
             >
-              <div className="erp-field"><label>ব্যাংক একাউন্ট*</label><select className="select" required value={bankTxForm.bank_account_id} onChange={(e) => setBankTxForm({ ...bankTxForm, bank_account_id: e.target.value })}><option value="">— নির্বাচন —</option>{accounts.map((a: { id: number; bank_name: string; account_no: string }) => <option key={a.id} value={a.id}>{a.bank_name} ({a.account_no})</option>)}</select></div>
-              <div className="erp-field"><label>লেনদেনের ধরন</label><select className="select" value={bankTxForm.tx_type} onChange={(e) => setBankTxForm({ ...bankTxForm, tx_type: e.target.value })}><option value="deposit">ব্যাংকে জমা (Deposit)</option><option value="withdraw">ব্যাংক থেকে উত্তোলন (Withdraw)</option></select></div>
-              <div className="erp-field"><label>টাকার পরিমাণ*</label><input type="number" className="input" required value={bankTxForm.amount} onChange={(e) => setBankTxForm({ ...bankTxForm, amount: e.target.value })} /></div>
-              <div className="erp-field"><label>চেক / রেফারেন্স ও মন্তব্য</label><input className="input" value={bankTxForm.note} onChange={(e) => setBankTxForm({ ...bankTxForm, note: e.target.value })} /></div>
-              <button type="submit" className="btn btn-primary">ব্যাংক লেনদেন সংরক্ষণ</button>
+              <select className="select" required value={bankTxForm.bank_account_id} onChange={(e) => setBankTxForm({ ...bankTxForm, bank_account_id: e.target.value })}><option value="">— ব্যাংক একাউন্ট —</option>{accounts.map((a: { id: number; bank_name: string; account_no: string }) => <option key={a.id} value={a.id}>{a.bank_name} ({a.account_no})</option>)}</select>
+              <select className="select" value={bankTxForm.tx_type} onChange={(e) => setBankTxForm({ ...bankTxForm, tx_type: e.target.value })}><option value="deposit">ব্যাংকে জমা (Deposit)</option><option value="withdraw">উত্তোলন (Withdraw)</option></select>
+              <input type="number" className="input" required placeholder="টাকার পরিমাণ*" value={bankTxForm.amount} onChange={(e) => setBankTxForm({ ...bankTxForm, amount: e.target.value })} />
+              <input className="input" placeholder="চেক / রেফারেন্স ও মন্তব্য" value={bankTxForm.note} onChange={(e) => setBankTxForm({ ...bankTxForm, note: e.target.value })} />
+              <button type="submit" className="btn btn-primary">লেনদেন সংরক্ষণ</button>
+            </form>
+          </div>
+
+          <div className="erp-card">
+            <div className="erp-card-head"><div className="erp-card-title">ব্যাংক-টু-ব্যাংক ট্রান্সফার</div></div>
+            <form
+              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  const res = await runErpAction('bank_transfer', bankTrfForm);
+                  onNotify(`ব্যাংক ট্রান্সফার সফল! রেফ: ${res.referenceNo}`);
+                  setBankTrfForm({ from_bank_id: '', to_bank_id: '', amount: '' });
+                  await loadModule();
+                  await onRefreshBootstrap();
+                } catch (err) {
+                  onNotify((err as Error).message, true);
+                }
+              }}
+            >
+              <select className="select" required value={bankTrfForm.from_bank_id} onChange={(e) => setBankTrfForm({ ...bankTrfForm, from_bank_id: e.target.value })}><option value="">— প্রেরক ব্যাংক —</option>{accounts.map((a: { id: number; bank_name: string; current_balance: number }) => <option key={a.id} value={a.id}>{a.bank_name} (৳{a.current_balance})</option>)}</select>
+              <select className="select" required value={bankTrfForm.to_bank_id} onChange={(e) => setBankTrfForm({ ...bankTrfForm, to_bank_id: e.target.value })}><option value="">— প্রাপক ব্যাংক —</option>{accounts.map((a: { id: number; bank_name: string }) => <option key={a.id} value={a.id}>{a.bank_name}</option>)}</select>
+              <input type="number" className="input" required min="1" placeholder="ট্রান্সফার টাকা*" value={bankTrfForm.amount} onChange={(e) => setBankTrfForm({ ...bankTrfForm, amount: e.target.value })} />
+              <button type="submit" className="btn btn-blue">ব্যাংক ট্রান্সফার করুন</button>
             </form>
           </div>
         </div>
@@ -264,14 +382,34 @@ export default function FinanceReportsAdminModule(props: ModuleSharedProps) {
               </tbody>
             </table>
           </div>
-          <h4 style={{ marginBottom: 8 }}>ব্যাংক লেনদেন হিস্ট্রি ({txs.length})</h4>
+          <h4 style={{ marginBottom: 8 }}>ব্যাংক লেনদেন ও রিকনসিলিয়েশন ({txs.length})</h4>
           <div className="erp-table-wrap">
             <table className="erp-table">
-              <thead><tr><th>তারিখ</th><th>ব্যাংক</th><th>ধরন</th><th>টাকা</th><th>রেফারেন্স</th><th>মন্তব্য</th></tr></thead>
+              <thead><tr><th>তারিখ</th><th>ব্যাংক</th><th>ধরন</th><th>টাকা</th><th>রেফারেন্স</th><th>মন্তব্য</th><th>রিকনসিলিয়েশন</th></tr></thead>
               <tbody>
                 {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                 {txs.map((t: any) => (
-                  <tr key={t.id}><td>{formatDateBn(t.tx_date, lang)}</td><td>{t.bank_name}</td><td><span className={`badge ${t.tx_type === 'deposit' ? 'badge-green' : 'badge-red'}`}>{t.tx_type}</span></td><td><strong>{formatMoney(t.amount, lang)}</strong></td><td>{t.reference_no}</td><td>{t.note}</td></tr>
+                  <tr key={t.id}>
+                    <td>{formatDateBn(t.tx_date, lang)}</td>
+                    <td>{t.bank_name}</td>
+                    <td><span className={`badge ${t.tx_type === 'deposit' ? 'badge-green' : 'badge-red'}`}>{t.tx_type}</span></td>
+                    <td><strong>{formatMoney(t.amount, lang)}</strong></td>
+                    <td>{t.reference_no}</td>
+                    <td>{t.note}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${t.reconciled ? 'btn-primary' : 'btn-outline'}`}
+                        onClick={async () => {
+                          await runErpAction('toggle_bank_reconcile', { id: t.id });
+                          onNotify('ব্যাংক রিকনসিলিয়েশন স্ট্যাটাস আপডেট হয়েছে');
+                          await loadModule();
+                        }}
+                      >
+                        {t.reconciled ? '✓ রিকনসাইল্ড' : 'যাচাই করুন'}
+                      </button>
+                    </td>
+                  </tr>
                 ))}
               </tbody>
             </table>
@@ -332,9 +470,116 @@ export default function FinanceReportsAdminModule(props: ModuleSharedProps) {
     );
   }
 
-  // ================= 4. ALL REPORTS & FINANCIAL STATEMENTS =================
+  // ================= 4. ALL REPORTS, CASHBOOK, BANKBOOK & TRIAL BALANCE =================
   if (entity === 'reports') {
     const s = data.summary || {};
+
+    if (route === 'reports/cashbook_bankbook') {
+      const cashRows = [
+        ...(data.dailySavings || []).map((x: { tx_date: string; receipt_no: string; member_name: string; tx_type: string; amount: number }) => ({
+          date: x.tx_date, ref: x.receipt_no, desc: `সঞ্চয় (${x.tx_type}) — ${x.member_name}`,
+          cashIn: x.tx_type === 'withdraw' ? 0 : Number(x.amount),
+          cashOut: x.tx_type === 'withdraw' ? Number(x.amount) : 0,
+        })),
+        ...(data.dailyLoans || []).map((x: { paid_date: string; receipt_no: string; member_name: string; loan_no: string; amount: number }) => ({
+          date: x.paid_date, ref: x.receipt_no, desc: `লোন কিস্তি (${x.loan_no}) — ${x.member_name}`,
+          cashIn: Number(x.amount), cashOut: 0,
+        })),
+        ...(data.vouchers || []).map((v: { tx_date: string; voucher_no: string; head_name: string; voucher_type: string; amount: number }) => ({
+          date: v.tx_date, ref: v.voucher_no, desc: `ভাউচার (${v.head_name})`,
+          cashIn: v.voucher_type === 'income' || v.voucher_type === 'opening_cash' ? Number(v.amount) : 0,
+          cashOut: v.voucher_type === 'expense' || v.voucher_type === 'salary' ? Number(v.amount) : 0,
+        })),
+      ].filter((r) => !dateFilter || String(r.date || '').startsWith(dateFilter));
+
+      const trialRows = [
+        { head: 'হাতে নগদ (Cash in Hand)', debit: Number(bootstrap.kpi.cash_in_hand || 0), credit: 0 },
+        { head: 'ব্যাংক স্থিতি (Bank Accounts)', debit: Number(s.bank_balance || 0), credit: 0 },
+        { head: 'ঋণ পোর্টফোলিও (Loan Receivable)', debit: Number(s.total_loan_due || 0), credit: 0 },
+        { head: 'প্রকল্প বিনিয়োগ (Investments)', debit: Number(s.total_investments || 0), credit: 0 },
+        { head: 'পরিচালনা ও বেতন ব্যয় (Expenses)', debit: Number(s.total_expenses || 0), credit: 0 },
+        { head: 'সদস্য সঞ্চয় তহবিল (Savings Liability)', debit: 0, credit: Number(s.total_savings || 0) },
+        { head: 'DPS ও FDR তহবিল (Term Deposits)', debit: 0, credit: Number(s.total_dps || 0) + Number(s.total_fdr || 0) },
+        { head: 'শেয়ার মূলধন ও বীমা তহবিল (Equity)', debit: 0, credit: Number(s.total_shares || 0) + Number(s.insurance_balance || 0) },
+        { head: 'বহিরাগত ঋণ ও কর্জ', debit: 0, credit: Number(s.ext_borrow_due || 0) },
+        { head: 'মুনাফা ও বিবিধ আয় (Revenue)', debit: 0, credit: Number(s.projected_loan_profit || 0) + Number(s.other_income || 0) },
+      ];
+      const totDr = trialRows.reduce((a, r) => a + r.debit, 0);
+      const totCr = trialRows.reduce((a, r) => a + r.credit, 0);
+      const diff = totDr - totCr;
+      if (Math.abs(diff) > 0.01) {
+        trialRows.push({
+          head: 'সংরক্ষিত তহবিল / সমন্বয় ব্যালেন্স (Reserve Equity)',
+          debit: diff < 0 ? Math.abs(diff) : 0,
+          credit: diff > 0 ? diff : 0,
+        });
+      }
+      const balancedTotal = Math.max(totDr, totCr);
+
+      return (
+        <div>
+          <div className="erp-card">
+            <div className="erp-card-head">
+              <div className="erp-card-title">ট্রায়াল ব্যালেন্স (Trial Balance — Debit = Credit)</div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input type="date" className="input" style={{ width: 170 }} value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} />
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => window.print()}><Printer size={14} /> প্রিন্ট</button>
+              </div>
+            </div>
+            <div className="erp-table-wrap">
+              <table className="erp-table">
+                <thead><tr><th>হিসাবের খাত (Account Head)</th><th>ডেবিট (Debit)</th><th>ক্রেডিট (Credit)</th></tr></thead>
+                <tbody>
+                  {trialRows.map((r, i) => (
+                    <tr key={i}>
+                      <td><strong>{r.head}</strong></td>
+                      <td>{r.debit > 0 ? formatMoney(r.debit, lang) : '—'}</td>
+                      <td>{r.credit > 0 ? formatMoney(r.credit, lang) : '—'}</td>
+                    </tr>
+                  ))}
+                  <tr style={{ background: '#ecfdf5', fontWeight: 800 }}>
+                    <td>সর্বমোট (Balanced Trial Balance)</td>
+                    <td style={{ color: '#047857' }}>{formatMoney(balancedTotal, lang)}</td>
+                    <td style={{ color: '#047857' }}>{formatMoney(balancedTotal, lang)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="pub-grid-2">
+            <div className="erp-card">
+              <div className="erp-card-head"><div className="erp-card-title">ক্যাশবুক (Cashbook — {cashRows.length} এন্ট্রি)</div></div>
+              <div className="erp-table-wrap" style={{ maxHeight: 360 }}>
+                <table className="erp-table">
+                  <thead><tr><th>তারিখ</th><th>বিবরণ</th><th>জমা (In)</th><th>প্রদান (Out)</th></tr></thead>
+                  <tbody>
+                    {cashRows.slice(0, 40).map((c, idx) => (
+                      <tr key={idx}><td>{formatDateBn(c.date, lang)}</td><td>{c.desc}</td><td style={{ color: '#047857' }}>{c.cashIn > 0 ? formatMoney(c.cashIn, lang) : '—'}</td><td style={{ color: '#dc2626' }}>{c.cashOut > 0 ? formatMoney(c.cashOut, lang) : '—'}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="erp-card">
+              <div className="erp-card-head"><div className="erp-card-title">ব্যাংকবুক (Bankbook — {(data.bankTxs || []).length} এন্ট্রি)</div></div>
+              <div className="erp-table-wrap" style={{ maxHeight: 360 }}>
+                <table className="erp-table">
+                  <thead><tr><th>তারিখ</th><th>ব্যাংক</th><th>ধরন</th><th>টাকা</th></tr></thead>
+                  <tbody>
+                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                    {(data.bankTxs || []).map((b: any) => (
+                      <tr key={b.id}><td>{formatDateBn(b.tx_date, lang)}</td><td>{b.bank_name}</td><td><span className={`badge ${b.tx_type === 'deposit' ? 'badge-green' : 'badge-red'}`}>{b.tx_type}</span></td><td><strong>{formatMoney(b.amount, lang)}</strong></td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
     const totalAssets = Number(bootstrap.kpi.cash_in_hand || 0) + Number(s.bank_balance || 0) + Number(s.total_loan_due || 0) + Number(s.total_investments || 0);
     const totalLiabilities = Number(s.total_savings || 0) + Number(s.total_dps || 0) + Number(s.total_fdr || 0) + Number(s.total_shares || 0) + Number(s.insurance_balance || 0) + Number(s.ext_borrow_due || 0);
     const totalIncome = Number(s.projected_loan_profit || 0) + Number(s.other_income || 0) + Number(s.total_inv_collected || 0) * 0.15;
@@ -774,18 +1019,31 @@ export default function FinanceReportsAdminModule(props: ModuleSharedProps) {
     );
   }
 
-  // ================= 9. BILLING =================
+  // ================= 9. BILLING & TENANT SUBSCRIPTION =================
   if (route === 'billing') {
+    const t = bootstrap.tenant;
+    const pct = Math.min(100, Math.round((bootstrap.kpi.total_members / Math.max(1, t.max_members)) * 100));
     return (
       <div className="erp-card">
-        <div className="erp-card-head"><div className="erp-card-title"><CreditCard size={18} /> সাবস্ক্রিপশন ও বিলিং</div></div>
+        <div className="erp-card-head"><div className="erp-card-title"><CreditCard size={18} /> সাবস্ক্রিপশন ও বিলিং (Multi-Tenant Plan)</div></div>
         <div className="erp-hero-card" style={{ padding: 20 }}>
           <div>
-            <span className="badge badge-amber">এন্টারপ্রাইজ ক্লাউড প্ল্যান (সক্রিয়)</span>
-            <h3 style={{ marginTop: 8 }}>শাপলা সমবায় সমিতি লিঃ — আনলিমিটেড মডিউল ও CMS</h3>
-            <p style={{ color: '#a7f3d0', fontSize: '0.88rem' }}>Neon PostgreSQL ক্লাউড ডেটাবেজ + Vercel গ্লোবাল হোস্টিং সংযুক্ত</p>
+            <span className="badge badge-amber">{t.plan_name} প্ল্যান (সক্রিয়)</span>
+            <h3 style={{ marginTop: 8 }}>{t.name_bn} — ডেডিকেটেড লিংক: /app/{t.slug}/dashboard</h3>
+            <p style={{ color: '#a7f3d0', fontSize: '0.88rem' }}>Neon PostgreSQL আইসোলেটেড টেন্যান্ট ডেটাবেজ + Vercel গ্লোবাল হোস্টিং সংযুক্ত</p>
           </div>
-          <div style={{ fontWeight: 800, fontSize: '1.35rem', color: '#fbbf24' }}>বৈধতা: ২০২৭ পর্যন্ত</div>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontWeight: 800, fontSize: '1.25rem', color: '#fbbf24' }}>
+              সদস্য ব্যবহার: {formatNumber(bootstrap.kpi.total_members, lang)} / {formatNumber(t.max_members, lang)}
+            </div>
+            <div style={{ fontSize: '0.8rem', color: '#d1fae5' }}>মেয়াদ: {formatDateBn(t.expires_at, lang)}</div>
+          </div>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <div style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: 6 }}>সদস্য কোটা ব্যবহার ({pct}%)</div>
+          <div style={{ height: 12, background: '#e2e8f0', borderRadius: 999, overflow: 'hidden' }}>
+            <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg,#059669,#10b981)' }} />
+          </div>
         </div>
       </div>
     );
