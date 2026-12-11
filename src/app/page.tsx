@@ -1,69 +1,56 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+import { query } from '@/lib/db';
+import { ensureDbInitialized } from '@/lib/initDb';
+import { DEFAULT_CMS, CmsContent } from '@/lib/cmsDefaults';
+import PublicWebsite from '@/components/PublicWebsite';
 
-export default function Home() {
-  return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>
-            To get started, edit the{" "}
-            <code className={styles.code}>page.tsx</code> file.
-          </h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
-  );
+export const dynamic = 'force-dynamic';
+
+export default async function HomePage() {
+  let cms: CmsContent = DEFAULT_CMS;
+  let notices: Array<{ id: number; title: string; body: string; meeting_date: string }> = [];
+  let liveStats = {
+    active_members: 12,
+    total_savings: 1332853.1,
+    due_loans: 244275,
+    recent_collection: 52000,
+  };
+
+  try {
+    await ensureDbInitialized();
+    const [secRes, noticeRes, statsRes] = await Promise.all([
+      query('SELECT section_key, data FROM cms_sections'),
+      query(
+        `SELECT id, title, body, meeting_date::text AS meeting_date
+         FROM notices_meetings
+         WHERE record_type = 'notice' AND published_public = true
+         ORDER BY created_at DESC LIMIT 6`
+      ),
+      query(`
+        SELECT
+          (SELECT COUNT(*)::int FROM members WHERE status = 'active') AS active_members,
+          (SELECT COALESCE(SUM(savings_balance), 0)::float FROM members) AS total_savings,
+          (SELECT COALESCE(SUM(due_amount), 0)::float FROM loans WHERE status IN ('active','overdue')) AS due_loans,
+          (SELECT COALESCE(SUM(amount), 0)::float FROM savings_transactions WHERE tx_type = 'deposit' AND tx_date >= CURRENT_DATE - INTERVAL '30 days') AS recent_collection
+      `),
+    ]);
+
+    const merged: Record<string, unknown> = { ...DEFAULT_CMS };
+    for (const row of secRes.rows) {
+      merged[row.section_key] = row.data;
+    }
+    cms = merged as unknown as CmsContent;
+    notices = noticeRes.rows as Array<{ id: number; title: string; body: string; meeting_date: string }>;
+    if (statsRes.rows[0]) {
+      liveStats = statsRes.rows[0] as {
+        active_members: number;
+        total_savings: number;
+        due_loans: number;
+        recent_collection: number;
+      };
+    }
+  } catch (err) {
+    console.error('HomePage DB load fallback:', err);
+  }
+
+  return <PublicWebsite cms={cms} notices={notices} liveStats={liveStats} />;
 }
