@@ -203,7 +203,7 @@ export default function PublicWebsite({ cms, notices, liveStats }: PublicWebsite
                         </div>
                         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, height: 82, paddingTop: 10 }}>
                           {[42, 58, 52, 74, 68, 92].map((val, i) => (
-                            <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                            <div key={i} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 4 }}>
                               <div
                                 style={{
                                   width: '100%',
